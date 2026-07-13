@@ -1,0 +1,7 @@
+node_modules/
+output/
+browser-profile/
+*.log
+*.cookie
+cookies*.json
+~$*.xlsx

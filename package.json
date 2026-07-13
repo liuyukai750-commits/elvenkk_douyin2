@@ -1,0 +1,17 @@
+{
+  "name": "douyin-legal-leads",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local Douyin public-comment lead screening and reply-draft workflow.",
+  "scripts": {
+    "sample": "node scripts/douyin-leads.mjs sample",
+    "from-file": "node scripts/douyin-leads.mjs from-file",
+    "reply-queue": "node scripts/douyin-leads.mjs reply-queue",
+    "inbound": "node scripts/douyin-leads.mjs inbound",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

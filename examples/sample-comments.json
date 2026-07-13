@@ -1,0 +1,34 @@
+[
+  {
+    "comment_id": "c_001",
+    "account_id": "u_001",
+    "account_name": "李女士",
+    "profile_url": "https://www.douyin.com/user/u_001",
+    "comment": "离婚后孩子抚养权怎么争取，需要律师咨询吗？",
+    "video_title": "离婚纠纷常见问题",
+    "video_url": "https://www.douyin.com/video/example-1"
+  },
+  {
+    "comment_id": "c_002",
+    "account_id": "u_002",
+    "account_name": "张先生",
+    "profile_url": "https://www.douyin.com/user/u_002",
+    "comment": "公司拖欠工资半年了，劳动仲裁怎么处理？",
+    "video_title": "劳动争议处理",
+    "video_url": "https://www.douyin.com/video/example-2"
+  },
+  {
+    "comment_id": "c_003",
+    "account_id": "u_003",
+    "account_name": "评论回复人",
+    "comment": "可以私信博主",
+    "is_reply": true
+  },
+  {
+    "comment_id": "c_004",
+    "account_id": "author_001",
+    "note_author_id": "author_001",
+    "account_name": "视频作者",
+    "comment": "有问题可以留言"
+  }
+]
