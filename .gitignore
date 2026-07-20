@@ -1,6 +1,13 @@
 node_modules/
 output/
+input/
 browser-profile/
+browser-profile-small-account/
+.npm-cache/
+.tools/
+state/
+.env
+.env.local
 *.log
 *.cookie
 cookies*.json
