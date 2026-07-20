@@ -22,7 +22,7 @@ test("SQLite按评论ID去重并保护外发动作幂等", async () => {
     const lead = {
       commentId: "comment-1", accountId: "secret-sec-uid", accountName: "测试用户",
       profileUrl: "https://www.douyin.com/user/example", sourceLocator: "post-1",
-      comment: "我被拖欠工资怎么办", replyDraft: "您好，可以私信沟通。"
+      comment: "我被拖欠工资怎么办", replyDraft: "您好，可以添加交流。"
     };
     const firstCode = upsertLead(db, lead);
     const secondCode = upsertLead(db, { ...lead, accountName: "测试用户更新" });
@@ -43,7 +43,7 @@ test("唯一Excel不暴露内部账号ID或来源视频", async () => {
     const code = upsertLead(db, {
       commentId: "comment-2", accountId: "MS4w.internal", accountName: "小号用户",
       profileUrl: "https://www.douyin.com/user/example", sourceLocator: "video-technical-id",
-      comment: "合同违约怎么处理", replyDraft: "您好，可以私信沟通。"
+      comment: "合同违约怎么处理", replyDraft: "您好，可以添加交流。"
     });
     updateLeadFields(db, code, { status: "待确认发送" });
     const file = path.join(folder, "评论回复队列.xlsx");

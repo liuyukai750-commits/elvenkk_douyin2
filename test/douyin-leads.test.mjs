@@ -14,11 +14,13 @@ const config = {
 
 test("筛选法律需求并生成评论回复草稿", () => {
   const comments = normalizeComments([{ account_id: "u1", account_name: "张女士", comment: "离婚后抚养权怎么办，需要律师咨询", video_title: "婚姻法律问题" }]);
-  const leads = buildLeads(comments, config, "您好，关于{{纠纷类型}}可以私信沟通。");
+  const leads = buildLeads(comments, config, "您好，关于{{纠纷类型}}可以添加交流。");
   assert.equal(leads.length, 1);
   assert.equal(leads[0].纠纷类型, "婚姻家事");
   assert.equal(leads[0].跟进状态, "待回复评论");
   assert.match(leads[0].回复草稿, /婚姻家事/);
+  assert.match(leads[0].回复草稿, /添加交流/);
+  assert.doesNotMatch(leads[0].回复草稿, /私信/);
 });
 
 test("忽略评论回复、视频作者和低意向评论", () => {

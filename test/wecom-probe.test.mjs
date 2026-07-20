@@ -24,7 +24,7 @@ test("企业微信本地探针按消息ID去重并推进固定话术", async () 
   const db = await openStateStore(path.join(folder, "state.sqlite"));
   try {
     const caseCode = upsertLead(db, {
-      commentId: "comment-wecom", accountName: "测试客户", comment: "劳动仲裁怎么办", replyDraft: "请私信"
+      commentId: "comment-wecom", accountName: "测试客户", comment: "劳动仲裁怎么办", replyDraft: "请添加交流"
     });
     const first = processProbeMessage(db, { case_code: caseCode, message_id: "msg-1", text: "我想咨询" });
     assert.equal(first.status, 200);
