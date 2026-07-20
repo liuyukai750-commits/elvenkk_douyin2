@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createXlsxBuffer } from "./xlsx.mjs";
+import { nextFixedReply } from "./fixed-intake.mjs";
+import {
+  openStateStore, QUEUE_HEADERS, QUEUE_WIDTHS, queueRows, reserveAction,
+  updateLeadFields, upsertLead
+} from "./state-store.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const HEADERS = ["账号ID", "姓氏", "纠纷大致内容", "电话号码"];
-const WIDTHS = [38, 14, 64, 18];
 
 export async function main(argv = process.argv.slice(2)) {
   const [command = "help", ...rest] = argv;
@@ -15,7 +18,9 @@ export async function main(argv = process.argv.slice(2)) {
   if (command === "help" || args.help) return printHelp();
   if (command === "sample") return runFromFile({ input: path.join(ROOT, "examples", "sample-comments.json"), ...args });
   if (command === "from-file") return runFromFile(args);
-  if (command === "reply-queue") return runReplyQueue(args);
+  if (command === "dry-run") return runFromFile({ ...args, limit: args.limit ?? 10, dryRun: true });
+  if (command === "batch") return runFromFile({ ...args, limit: args["scan-limit"] ?? 100, batch: true });
+  if (command === "export") return runExport(args);
   if (command === "inbound") return runInbound(args);
   throw new Error(`未知命令：${command}`);
 }
@@ -43,37 +48,69 @@ async function runFromFile(args) {
   const comments = normalizeComments(raw);
   const relevantComments = comments.filter(comment => analyzePostTitle(comment.videoTitle, config).relevant);
   const screenedPosts = new Set(relevantComments.map(comment => comment.videoUrl || comment.videoTitle).filter(Boolean)).size;
-  const leads = buildLeads(comments, config, template);
+  const limit = Math.max(1, Number(args.limit ?? comments.length));
+  const leads = buildLeads(comments, config, template).slice(0, limit);
   const outputDir = await prepareOutput(args["output-dir"]);
-  await writeLeadFiles(outputDir, leads);
-  console.log(JSON.stringify({ output_dir: outputDir, comments: comments.length, screened_posts: screenedPosts, comments_in_relevant_posts: relevantComments.length, qualified_leads: leads.length }, null, 2));
-}
-
-async function runReplyQueue(args) {
-  const outputDir = path.resolve(args["output-dir"] ?? datedOutputDir());
-  const leads = await readJson(args.leads ?? path.join(outputDir, "法律线索.json"));
-  const queue = leads.filter(lead => lead.跟进状态 === "待回复评论").map((lead, index) => ({
-    队列ID: `reply_${String(index + 1).padStart(4, "0")}`,
-    账号ID: lead.账号ID,
-    账号名: lead.账号名,
-    评论内容: lead.评论内容,
-    回复草稿: lead.回复草稿,
-    来源视频: lead.来源视频,
-    状态: "待人工发布"
-  }));
-  await mkdir(outputDir, { recursive: true });
-  await writeFile(path.join(outputDir, "评论回复队列.json"), JSON.stringify(queue, null, 2), "utf8");
-  await writeFile(path.join(outputDir, "评论回复队列.csv"), toCsv(Object.keys(queue[0] ?? { 队列ID: "", 账号ID: "", 账号名: "", 评论内容: "", 回复草稿: "", 来源视频: "", 状态: "" }), queue.map(Object.values)), "utf8");
-  console.log(JSON.stringify({ output_dir: outputDir, reply_queue: queue.length }, null, 2));
+  const db = await openStateStore(args.state ?? path.join(ROOT, "state", "workflow.sqlite"));
+  let newActions = 0;
+  for (const lead of leads) {
+    const caseCode = upsertLead(db, {
+      commentId: lead.评论ID,
+      accountId: lead.账号ID,
+      accountName: lead.账号名,
+      profileUrl: lead.主页链接,
+      sourceLocator: lead.来源定位,
+      comment: lead.评论内容,
+      replyDraft: lead.回复草稿,
+      disputeSummary: lead.纠纷大致内容,
+      status: "待确认发送"
+    });
+    const reserved = reserveAction(db, { caseCode, actionType: "comment_reply", targetId: lead.评论ID });
+    if (reserved.created) newActions += 1;
+  }
+  await writeQueueWorkbook(outputDir, db);
+  db.close();
+  if (args.live) throw new Error("真实发送尚未启用：请先完成小号登录和抖音发送探针");
+  console.log(JSON.stringify({
+    mode: args.dryRun ? "dry-run" : args.batch ? "batch" : "from-file",
+    output_file: path.join(outputDir, "评论回复队列.xlsx"),
+    comments: comments.length,
+    screened_posts: screenedPosts,
+    qualified_leads: leads.length,
+    new_actions: newActions,
+    external_messages_sent: 0
+  }, null, 2));
 }
 
 async function runInbound(args) {
   if (!args.input) throw new Error("缺少 --input <inbound.json>");
-  const outputDir = path.resolve(args["output-dir"] ?? datedOutputDir());
-  const [leads, messages] = await Promise.all([readJson(args.leads ?? path.join(outputDir, "法律线索.json")), readJson(args.input)]);
-  const updated = applyInbound(leads, messages);
-  await writeLeadFiles(outputDir, updated);
-  console.log(JSON.stringify({ output_dir: outputDir, inbound_messages: Array.isArray(messages) ? messages.length : 0, completed: updated.filter(lead => lead.跟进状态 === "信息已补全").length }, null, 2));
+  const outputDir = await prepareOutput(args["output-dir"]);
+  const raw = await readJson(args.input);
+  const messages = Array.isArray(raw) ? raw : raw.messages ?? [];
+  const db = await openStateStore(args.state ?? path.join(ROOT, "state", "workflow.sqlite"));
+  const responses = [];
+  for (const message of messages) {
+    const caseCode = String(message.case_code ?? message.caseCode ?? "").trim();
+    if (!caseCode) continue;
+    const lead = db.prepare("SELECT * FROM leads WHERE case_code = ?").get(caseCode);
+    if (!lead) continue;
+    const result = nextFixedReply(lead, message.text ?? message.content ?? "");
+    updateLeadFields(db, caseCode, result.fields);
+    responses.push({ case_code: caseCode, reply: result.reply, status: result.fields.status });
+  }
+  await writeQueueWorkbook(outputDir, db);
+  const completed = db.prepare("SELECT COUNT(*) AS count FROM leads WHERE status = '已完成'").get().count;
+  db.close();
+  console.log(JSON.stringify({ inbound_messages: messages.length, processed: responses.length, completed, responses }, null, 2));
+}
+
+async function runExport(args) {
+  const outputDir = await prepareOutput(args["output-dir"]);
+  const db = await openStateStore(args.state ?? path.join(ROOT, "state", "workflow.sqlite"));
+  await writeQueueWorkbook(outputDir, db);
+  const count = db.prepare("SELECT COUNT(*) AS count FROM leads").get().count;
+  db.close();
+  console.log(JSON.stringify({ output_file: path.join(outputDir, "评论回复队列.xlsx"), rows: count }, null, 2));
 }
 
 export function normalizeComments(raw) {
@@ -153,6 +190,7 @@ export function buildLeads(comments, config, template) {
       continue;
     }
     leadsByAccount.set(key, {
+      评论ID: comment.commentId,
       账号ID: comment.accountId,
       姓氏: "",
       纠纷大致内容: comment.comment.slice(0, 240),
@@ -160,11 +198,9 @@ export function buildLeads(comments, config, template) {
       账号名: comment.accountName || comment.accountId,
       纠纷类型: dispute,
       评论内容: comment.comment,
-      来源视频: comment.videoTitle || comment.videoUrl,
-      来源视频链接: comment.videoUrl,
+      来源定位: comment.videoUrl,
       主页链接: comment.profileUrl,
       回复草稿: renderTemplate(template, dispute),
-      帖子匹配词: postAnalysis.matched.join("；"),
       匹配词: analysis.matched.join("；"),
       评分: analysis.score,
       跟进状态: "待回复评论"
@@ -216,17 +252,15 @@ function extractAccountId(profileUrl) {
 }
 
 function cleanText(value) { return String(value ?? "").replace(/\s+/g, " ").trim(); }
-function datedOutputDir() { return path.join(ROOT, "output", new Date().toISOString().slice(0, 10).replaceAll("-", "")); }
-async function prepareOutput(value) { const outputDir = path.resolve(value ?? datedOutputDir()); await mkdir(outputDir, { recursive: true }); return outputDir; }
+async function prepareOutput(value) { const outputDir = path.resolve(value ?? path.join(ROOT, "output")); await mkdir(outputDir, { recursive: true }); return outputDir; }
 async function readJson(file) { return JSON.parse(await readFile(path.resolve(file), "utf8")); }
-async function writeLeadFiles(outputDir, leads) {
-  await mkdir(outputDir, { recursive: true });
-  await writeFile(path.join(outputDir, "法律线索.json"), JSON.stringify(leads, null, 2), "utf8");
-  await writeFile(path.join(outputDir, "法律线索.csv"), toCsv(HEADERS, leads.map(lead => HEADERS.map(header => lead[header] ?? ""))), "utf8");
-  await writeFile(path.join(outputDir, "法律线索.xlsx"), createXlsxBuffer(HEADERS, leads.map(lead => HEADERS.map(header => lead[header] ?? "")), WIDTHS));
+async function writeQueueWorkbook(outputDir, db) {
+  const target = path.join(outputDir, "评论回复队列.xlsx");
+  const temporary = `${target}.tmp`;
+  await writeFile(temporary, createXlsxBuffer(QUEUE_HEADERS, queueRows(db), QUEUE_WIDTHS, { sheetName: "评论回复队列" }));
+  await rename(temporary, target);
 }
-function toCsv(headers, rows) { return `\uFEFF${[headers, ...rows].map(row => row.map(value => /[\",\n\r]/.test(String(value)) ? `\"${String(value).replaceAll('\"', '\"\"')}\"` : String(value)).join(",")).join("\n")}\n`; }
-function printHelp() { console.log("douyin-legal-leads: sample | from-file --input <comments.json> | reply-queue [--output-dir <dir>] | inbound --input <inbound.json> [--output-dir <dir>]"); }
+function printHelp() { console.log("douyin-legal-leads: sample | from-file --input <comments.json> | dry-run --input <comments.json> | batch --input <comments.json> | inbound --input <messages.json> | export"); }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch(error => {
