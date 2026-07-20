@@ -38,7 +38,10 @@ function extractSurname(text) {
   return (text.match(/(?:我姓|本人姓|姓)([\u4e00-\u9fff]{1,2})/) ?? text.match(/([\u4e00-\u9fff]{1,2})(?:先生|女士)/))?.[1] ?? "";
 }
 
-function extractPhone(text) { return text.match(/(?<!\d)1[3-9]\d{9}(?!\d)/)?.[0] ?? ""; }
+function extractPhone(text) {
+  const match = text.match(/(?<!\d)(?:\+?86[-\s]?)?(1[3-9](?:[-\s]?\d){9})(?!\d)/);
+  return match ? match[1].replace(/[-\s]/g, "") : "";
+}
 
 function extractRegion(text) {
   const match = text.match(/(?:在|来自|地区|地域|所在地|坐标)?\s*((?:北京|上海|天津|重庆|河北|河南|山东|山西|江苏|浙江|安徽|福建|江西|湖北|湖南|广东|广西|海南|四川|贵州|云南|陕西|甘肃|青海|辽宁|吉林|黑龙江|内蒙古|宁夏|新疆|西藏|香港|澳门|台湾)(?:省|市|自治区)?(?:[\u4e00-\u9fff]{1,6}(?:市|区|县))?)/);
@@ -47,7 +50,7 @@ function extractRegion(text) {
 
 function summarizeDispute(text, phone, surname, region) {
   return text
-    .replace(phone, "")
+    .replace(/(?<!\d)(?:\+?86[-\s]?)?1[3-9](?:[-\s]?\d){9}(?!\d)/, "")
     .replace(new RegExp(`(?:我姓|本人姓|姓)?${surname || "$^"}`), "")
     .replace(region, "")
     .replace(/^(同意|我同意|确认同意)[，,。\s]*/, "")
