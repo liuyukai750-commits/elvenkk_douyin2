@@ -39,6 +39,7 @@ function parseArgs(argv) {
 }
 
 async function runFromFile(args) {
+  if (args.live) throw new Error("真实发送尚未启用：请先完成小号登录和抖音发送探针");
   if (!args.input) throw new Error("缺少 --input <comments.json>");
   const [raw, config, template] = await Promise.all([
     readJson(args.input),
@@ -70,7 +71,6 @@ async function runFromFile(args) {
   }
   await writeQueueWorkbook(outputDir, db);
   db.close();
-  if (args.live) throw new Error("真实发送尚未启用：请先完成小号登录和抖音发送探针");
   console.log(JSON.stringify({
     mode: args.dryRun ? "dry-run" : args.batch ? "batch" : "from-file",
     output_file: path.join(outputDir, "评论回复队列.xlsx"),
