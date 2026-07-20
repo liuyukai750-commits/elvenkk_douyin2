@@ -1,0 +1,9 @@
+{
+  "profileDir": "D:\\Douyin_workflow\\browser-profile-small-account",
+  "expectedAccountName": "请填写抖音小号昵称",
+  "scanLimit": 100,
+  "sendLimit": 5,
+  "liveSendingEnabled": false,
+  "stopOnCaptcha": true,
+  "stopOnAccountMismatch": true
+}
