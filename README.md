@@ -1,41 +1,85 @@
-# 抖音法律线索工作流
+# 抖音法律需求评论工作流
 
-这是一个只在本机运行的普通抖音账号辅助工具。它先按帖子标题或主题判断是否涉及法律纠纷，再只处理相关帖子中已经合法导出的公开评论：筛选强意向线索、生成评论回复草稿、整理主动私信中的姓氏和电话，并导出 CSV/XLSX。
+本项目只读取抖音搜索结果中的标题/话题关键词和相关帖子的公开评论，不下载、不转写、不识别视频画面、音频、字幕或播放器 AI 摘要。
 
-不包含自动登录、绕过验证码、自动批量发布评论或自动发送私信。普通账号在网页端完成评论回复和私信操作，工具只提供队列与本地数据整理。
+V1 使用固定话术和本地规则，不调用任何大模型 API。待 dry-run、SQLite、Excel 和固定话术闭环全部验证后，再决定是否接入 AI。
 
-## 快速验证
+## 当前能力
+
+- 按法律关键词预筛帖子标题或话题。
+- 在相关帖子评论区识别具体纠纷和明确求助意向。
+- 使用 SQLite 按评论 ID 去重，生成唯一案件码和外发幂等键。
+- 只输出一个用户文件：`output\评论回复队列.xlsx`。
+- 用固定话术先取得同意，再整理姓氏、地域、纠纷概况和电话。
+- 真实抖音发送默认关闭；小号登录和发送探针通过前不会对外发消息。
+
+## 小号隔离
+
+复制 `config\browser-small-account.example.json` 为本地配置，并填写小号昵称。独立浏览器资料目录为：
+
+`D:\Douyin_workflow\browser-profile-small-account`
+
+该目录被 Git 忽略。启用真实发送前必须同时满足：
+
+1. 页面显示的当前抖音昵称与 `expectedAccountName` 一致。
+2. `liveSendingEnabled` 明确设为 `true`。
+3. dry-run 已人工核对。
+4. 页面未出现验证码、登录失效或风控提示。
+
+当前分支只实现安全适配层和状态核心，不会绕过验证码或伪装反风控行为。
+
+## 运行
 
 ```powershell
 cd D:\Douyin_workflow
-npm.cmd run sample
+
+# 运行全部测试
 npm.cmd test
+
+# 只生成前10条预览，不发送外部消息
+npm.cmd run dry-run -- --input D:\Douyin_workflow\input\comments.json --limit 10
+
+# 每批最多新增100条；当前仍不会真实发送
+npm.cmd run batch -- --input D:\Douyin_workflow\input\comments.json --scan-limit 100
+
+# 根据SQLite重新生成唯一Excel
+npm.cmd run export
+
+# 模拟企业微信客服收到的固定话术消息
+npm.cmd run inbound -- --input D:\Douyin_workflow\input\inbound.json
 ```
 
-样例输出在 `output\YYYYMMDD\`：`法律线索.json`、`法律线索.csv`、`法律线索.xlsx`。CSV/XLSX 固定为四列：`账号ID / 姓氏 / 纠纷大致内容 / 电话号码`。
+私信模拟输入：
 
-## 筛选顺序
-
-1. 轮换搜索婚姻、劳动、债务、合同、交通、房产、继承和法律援助等关键词，每个关键词最多抽取少量帖子，避免样本集中。
-2. 只读取帖子标题或主题，不读取视频正文；优先选择含“怎么办、如何处理、赔偿、起诉、仲裁”等实际问题的标题，排除直播切片、剧情演绎和纯营销内容。
-3. 标题命中法律、纠纷、律师、诉讼或具体纠纷关键词后，才进入该帖评论区。
-4. 评论必须同时包含具体纠纷和明确求助/处理需求，普通围观、点赞、同行和泛泛讨论不进入线索表。
-5. 生成固定模板回复，交由人工发布，引导用户主动私聊建联。
-6. 初始表中 `姓氏`、`电话号码` 留空；私聊取得信息后，按 `账号ID` 回填。
-
-## 运行流程
-
-```powershell
-# 1. 导入带帖子标题的公开评论 JSON，先做标题预筛和强意向筛选
-npm.cmd run from-file -- --input D:\Douyin_workflow\input\comments.json
-
-# 2. 生成待人工发布的评论回复队列
-npm.cmd run reply-queue -- --output-dir D:\Douyin_workflow\output\YYYYMMDD
-
-# 3. 用户主动私信后，导入手动导出的消息文本，按账号 ID 回填姓氏、纠纷概况和电话
-npm.cmd run inbound -- --input D:\Douyin_workflow\input\inbound.json --output-dir D:\Douyin_workflow\output\YYYYMMDD
+```json
+{
+  "messages": [
+    { "case_code": "LY-ABCDEFGH", "text": "同意" },
+    { "case_code": "LY-ABCDEFGH", "text": "我姓李，在广东深圳，公司拖欠工资，准备劳动仲裁" },
+    { "case_code": "LY-ABCDEFGH", "text": "电话13800138000" }
+  ]
+}
 ```
 
-评论输入字段支持：`account_id`、`account_name`、`profile_url`、`comment`、`video_title`、`video_url`、`is_reply`、`video_author_id`。回复输入字段支持：`account_id`、`account_name`、`text`。
+## 输出与内部状态
 
-原始评论写入本地 `input`，电话号码、姓氏、私信正文写入本地 `output`；两个目录均被 Git 忽略。
+唯一用户文件：
+
+`D:\Douyin_workflow\output\评论回复队列.xlsx`
+
+表格列：
+
+`序号 / 账号名称 / 主页链接 / 需求评论 / 回复话术 / 当前状态 / 案件码 / 姓氏 / 电话 / 纠纷大致内容 / 地域 / 最后更新时间`
+
+内部状态位于 `state\workflow.sqlite`，保存评论 ID、抖音内部稳定标识、最小页面定位信息、幂等键和流程状态。内部定位信息不会写入 Excel，也不代表保存视频。
+
+`input`、`output`、`state`、浏览器配置、环境变量和日志均被 Git 忽略。
+
+## 尚未启用的外部动作
+
+- 自动发布抖音评论。
+- 持续监控抖音私信。
+- 自动发送现成小程序卡片。
+- 企业微信客服公网回调。
+
+这些动作必须分别通过测试账号探针和真实凭据验证后才能开启。当前传入 `--live` 会直接拒绝执行，防止误用大号或误发。

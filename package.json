@@ -7,9 +7,12 @@
   "scripts": {
     "sample": "node scripts/douyin-leads.mjs sample",
     "from-file": "node scripts/douyin-leads.mjs from-file",
-    "reply-queue": "node scripts/douyin-leads.mjs reply-queue",
+    "dry-run": "node scripts/douyin-leads.mjs dry-run",
+    "batch": "node scripts/douyin-leads.mjs batch",
     "inbound": "node scripts/douyin-leads.mjs inbound",
-    "test": "node --test"
+    "export": "node scripts/douyin-leads.mjs export",
+    "account-check": "node scripts/browser-guard.mjs",
+    "test": "node --test --test-isolation=none"
   },
   "engines": {
     "node": ">=22"
