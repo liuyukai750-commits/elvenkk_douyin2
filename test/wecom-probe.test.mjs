@@ -4,7 +4,20 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { openStateStore, upsertLead } from "../scripts/state-store.mjs";
-import { processProbeMessage } from "../scripts/wecom-probe.mjs";
+import { createProbeServer, processProbeMessage } from "../scripts/wecom-probe.mjs";
+
+test("企业微信探针明确标记为本地模拟", async () => {
+  const server = createProbeServer({ db: {}, token: "test-token" });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const { port } = server.address();
+    const response = await fetch(`http://127.0.0.1:${port}/health`);
+    assert.equal(response.headers.get("x-workflow-mode"), "local-simulation");
+    assert.deepEqual(await response.json(), { ok: true, mode: "local-simulation" });
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
 
 test("企业微信本地探针按消息ID去重并推进固定话术", async () => {
   const folder = await mkdtemp(path.join(tmpdir(), "wecom-probe-"));

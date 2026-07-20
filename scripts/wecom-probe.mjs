@@ -42,7 +42,10 @@ export function createProbeServer({ db, token }) {
 }
 
 function send(response, status, body) {
-  response.writeHead(status, { "content-type": "application/json; charset=utf-8" });
+  response.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "x-workflow-mode": "local-simulation"
+  });
   response.end(JSON.stringify(body));
 }
 
@@ -50,9 +53,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const port = Number(process.env.WECOM_PROBE_PORT ?? 8787);
   const db = await openStateStore(process.env.WORKFLOW_STATE ?? path.join(ROOT, "state", "workflow.sqlite"));
   const server = createProbeServer({ db, token: process.env.WECOM_PROBE_TOKEN });
-  server.listen(port, "127.0.0.1", () => console.log(JSON.stringify({
-    mode: "local-simulation", address: `http://127.0.0.1:${port}`, official_wecom_callback_enabled: false
-  }, null, 2)));
+  server.listen(port, "127.0.0.1", () => {
+    console.error("警告：当前仅为本地企业微信消息模拟器，不是企业微信官方回调服务。请勿配置到生产环境。");
+    console.log(JSON.stringify({
+      mode: "local-simulation", address: `http://127.0.0.1:${port}`, official_wecom_callback_enabled: false
+    }, null, 2));
+  });
   const close = () => server.close(() => { db.close(); process.exit(0); });
   process.on("SIGINT", close);
   process.on("SIGTERM", close);
