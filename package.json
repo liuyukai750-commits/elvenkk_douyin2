@@ -12,6 +12,7 @@
     "inbound": "node scripts/douyin-leads.mjs inbound",
     "export": "node scripts/douyin-leads.mjs export",
     "account-check": "node scripts/browser-guard.mjs",
+    "wecom-probe": "node scripts/wecom-probe.mjs",
     "test": "node --test --test-isolation=none"
   },
   "engines": {

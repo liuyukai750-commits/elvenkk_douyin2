@@ -106,8 +106,8 @@ export function queueRows(db) {
   ]);
 }
 
-export function reserveAction(db, { caseCode, actionType, targetId, templateVersion = "v1" }, now = new Date().toISOString()) {
-  const key = ["douyin", actionType, targetId, templateVersion].join(":");
+export function reserveAction(db, { platform = "douyin", caseCode, actionType, targetId, templateVersion = "v1" }, now = new Date().toISOString()) {
+  const key = [platform, actionType, targetId, templateVersion].join(":");
   const result = db.prepare(`
     INSERT OR IGNORE INTO actions (idempotency_key, case_code, action_type, status, updated_at)
     VALUES (?, ?, ?, 'reserved', ?)
