@@ -47,6 +47,10 @@ npm.cmd run export
 
 # 模拟企业微信客服收到的固定话术消息
 npm.cmd run inbound -- --input D:\Douyin_workflow\input\inbound.json
+
+# 启动仅绑定127.0.0.1的企业微信消息模拟探针（不是官方回调）
+$env:WECOM_PROBE_TOKEN = "请设置一个本地测试令牌"
+npm.cmd run wecom-probe
 ```
 
 私信模拟输入：
@@ -83,3 +87,5 @@ npm.cmd run inbound -- --input D:\Douyin_workflow\input\inbound.json
 - 企业微信客服公网回调。
 
 这些动作必须分别通过测试账号探针和真实凭据验证后才能开启。当前传入 `--live` 会直接拒绝执行，防止误用大号或误发。
+
+`wecom-probe` 只用于本机验证固定话术、消息去重和状态流转，监听 `127.0.0.1`，不代表已经接入企业微信官方回调。
